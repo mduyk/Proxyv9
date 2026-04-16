@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=0">
+    <title>DELTA SHOP 1 - PREMIUM</title>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+    <style>
+        :root { --cyan: #00f2ff; --bg: #050508; --card: #111122; --pink: #ff00ff; }
+        body { background: var(--bg); color: white; font-family: sans-serif; margin: 0; }
+        .container { padding: 15px; max-width: 450px; margin: auto; }
+        .item { background: var(--card); padding: 12px; border-radius: 10px; margin-bottom: 10px; border: 1px solid #222; }
+        input { width: 100%; padding: 12px; margin: 8px 0; border-radius: 8px; border: 1px solid #333; background: #000; color: #fff; box-sizing: border-box; }
+        button { width: 100%; padding: 12px; border-radius: 8px; border: none; font-weight: bold; cursor: pointer; background: var(--cyan); color: #000; margin-top: 5px; }
+        .price { color: #00ff88; font-weight: bold; float: right; }
+        .btn-auth { background: #222; color: #fff; flex: 1; }  
+                   #top-notice { background: rgba(0,242,255,0.1); color: var(--cyan); padding: 5px; font-size: 13px; text-align: center; }
+    </style>
+</head>
+<body>
+    <marquee id="top-notice">Đang kết nối hệ thống...</marquee>
+    
+    <div id="auth-screen" class="container">
+        <h2 style="text-align:center; color:var(--cyan)">DELTA SHOP </h2>
+        <div style="display:flex; gap:10px; margin-bottom:15px;">
+            <button id="tL" onclick="tab('L')" style="background:var(--cyan); color:#000">ĐĂNG NHẬP</button>
+            <button id="tR" onclick="tab('R')" class="btn-auth">ĐĂNG KÝ</button>
+        </div>
+        <div id="bL"><input type="text" id="u" placeholder="Tên đăng nhập..."><input type="password" id="p" placeholder="Mật khẩu..."><button onclick="login()">VÀO SHOP</button></div>
+        <div id="bR" style="display:none;"><input type="text" id="ru" placeholder="Tài khoản mới..."><input type="password" id="rp" placeholder="Mật khẩu mới..."><button style="background:#00ff88" onclick="reg()">XÁC NHẬN ĐĂNG KÝ</button></div>
+    </div>
+
+    <div id="main-screen" class="container" style="display:none;">
+        <div class="item">Chào: <b id="un"></b> <span id="bal" style="float:right; color:orange">0đ</span></div>
+        <h3> GÓI CHUẨN</h3>
+        <div class="item">Ngày <span class="price">20k</span><button onclick="buy('ngay', 20000)">MUA</button></div>
+        <div class="item">Tuần <span class="price">40k</span><button onclick="buy('tuan', 40000)">MUA</button></div>
+        <div class="item">Tháng <span class="price">80k</span><button onclick="buy('thang', 80000)">MUA</button></div>
+        <h3> RANDOM (5% + BẢO HIỂM)</h3>
+        <div class="item" style="border-color:var(--pink)">Tuần (7 lượt) <span class="price">20k</span><button style="background:var(--pink)" onclick="buyRd('rd_tuan', 20000, 7)">QUAY</button></div>
+        <div class="item" style="border-color:var(--pink)">Tháng (5 lượt) <span class="price">40k</span><button style="background:var(--pink)" onclick="buyRd('rd_thang', 40000, 5)">QUAY</button></div>
+        <div id="history" style="font-size:11px; margin-top:15px; color:#888;"></div>
+    </div>
+
+<script>
+    const config = { apiKey: "AIzaSyBk6R1TDZeAxh37JQLgL_6Wl0v8m8Sg0", databaseURL: "https://shopctv-61f96-default-rtdb.asia-southeast1.firebasedatabase.app/" };
+    firebase.initializeApp(config); const db = firebase.database();
+
+    db.ref('system').on('value', s => {
+        const d = s.val()||{}; document.getElementById('top-notice').innerText = d.notice||"";
+        if(d.shop1==='Offline') document.body.innerHTML="<h1 style='color:red;text-align:center;margin-top:100px;'>SHOP BẢO TRÌ</h1>";
+    });
+
+    function tab(t){ 
+        document.getElementById('bL').style.display=t==='L'?'block':'none'; document.getElementById('bR').style.display=t==='R'?'block':'none';
+        document.getElementById('tL').style.background=t==='L'?'var(--cyan)':'#222'; document.getElementById('tR').style.background=t==='R'?'var(--cyan)':'#222';
+    }
+
+    function reg(){
+        const u=document.getElementById('ru').value.trim().toLowerCase(), p=document.getElementById('rp').value.trim();
+        if(u.length<3) return alert("Tên quá ngắn!");
+        db.ref('users_shop1/'+u).once('value', s=>{
+            if(s.exists()) return alert("Tên đã tồn tại!");
+            db.ref('users_shop1/'+u).set({password:p, balance:0, status:'Active'}).then(()=>{alert("Xong! Hãy đăng nhập."); tab('L');});
+        });
+    }
+
+    function login(){
+        const u=document.getElementById('u').value.trim().toLowerCase(), p=document.getElementById('p').value.trim();
+        db.ref('users_shop1/'+u).once('value', s=>{
+            const d=s.val(); if(d && d.password===p){
+                window.curU=u; document.getElementById('auth-screen').style.display='none'; document.getElementById('main-screen').style.display='block';
+                document.getElementById('un').innerText=u;
+                db.ref('users_shop1/'+u+'/balance').on('value', b=>document.getElementById('bal').innerText=(b.val()||0).toLocaleString()+"đ");
+                loadH();
+            } else alert("Sai thông tin!");
+        });
+    }
+
+    function buy(pkg, pr){
+        db.ref('users_shop1/'+window.curU).once('value', s=>{
+            const u=s.val(); if(u.status==='Banned') return alert("Bị cấm!"); if(u.balance<pr) return alert("Hết tiền!");
+            db.ref('keys/shop1/'+pkg).limitToFirst(1).once('value', k=>{
+                if(!k.val()) return alert("Hết key!");
+                const id=Object.keys(k.val())[0], kv=k.val()[id];
+                let up={}; up['users_shop1/'+window.curU+'/balance']=u.balance-pr; up['keys/shop1/'+pkg+'/'+id]=null;
+                db.ref().update(up).then(()=>{ alert("Key: "+kv); db.ref('history_keys/'+window.curU).push({key:kv, time:new Date().toLocaleString(), shop:'users_shop1'}); });
+            });
+        });
+    }
+
+    function buyRd(pkg, pr, pity){
+        const u = window.curU;
+        Promise.all([db.ref('users_shop1/'+u).once('value'), db.ref('system/counters/'+pkg).once('value')]).then(res=>{
+            const ud=res[0].val(), count=res[1].val()||0;
+            if(ud.status==='Banned' || ud.balance<pr) return alert("Lỗi!");
+            const win = ((Math.floor(Math.random()*100)+1)<=5) || (count>=pity);
+            if(win){
+                db.ref('keys/shop1/'+pkg).limitToFirst(1).once('value', k=>{
+                    if(!k.val()) return alert("Hết key random!");
+                    const id=Object.keys(k.val())[0], kv=k.val()[id];
+                    let up={}; up['users_shop1/'+u+'/balance']=ud.balance-pr; up['keys/shop1/'+pkg+'/'+id]=null; up['system/counters/'+pkg]=0;
+                    db.ref().update(up).then(()=>{ alert("🎉 TRÚNG: "+kv); db.ref('history_keys/'+u).push({key:kv, time:new Date().toLocaleString(), shop:'users_shop1', status:'Trúng'}); });
+                });
+            } else {
+                let up={}; up['users_shop1/'+u+'/balance']=ud.balance-pr; up['system/counters/'+pkg]=count+1;
+                db.ref().update(up).then(()=>{ alert(" Trượt! Lượt "+(count+1)); db.ref('history_keys/'+u).push({key:"Trượt", time:new Date().toLocaleString(), shop:'users_shop1', status:'Trượt'}); });
+            }
+        });
+    }
+
+    function loadH(){
+        db.ref('history_keys/'+window.curU).on('value', s=>{
+            const h=document.getElementById('history'); h.innerHTML="Lịch sử:<br>";
+            s.forEach(l=>{ if(l.val().shop==='users_shop1') h.innerHTML+=`<div>${l.val().time}: ${l.val().key}</div>` });
+        });
+    }
+</script>
+</body>
+</html>
